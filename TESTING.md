@@ -65,10 +65,15 @@ Start fresh: `npm run reset-db` then `npm start` → http://localhost:3000. Logi
 | M10 | Stop server, then click Save on a form | Red banner "Could not reach the server. Try again." | |
 
 ## 4. Defect log (use in the video: "one test, defect or AI limitation")
-Record real defects you find while building, e.g.:
+None of these defects reached the running app: each was caught by a boundary test, a code review or a screenshot check first.
 
 | # | Found by | Symptom | Cause | Fix | Prompt used |
 |---|---|---|---|---|---|
-| 1 | | | | | |
+| 1 | Boundary test required by the Step 2 prompt ("stock exactly 1.15 × recommended") | A naive rule `inStock > recommended * 1.15` labels stock that is exactly 1.15 × recommended as **above** instead of **on**. With whole units this happens at recommended 100, 180 and 200 (e.g. 115 of 100 shows "Above target") | Floating-point rounding: in JavaScript `100 * 1.15` is `114.99999999999999` and `24 * 1.15` is `27.599999999999998` | Compare whole numbers instead: `inStock * 100 > recommended * 115` (`src/rules.js`). Test "U1 stockStatus: 1.15 boundary has no floating-point error" guards it | Claude Code Step 2 (`CLAUDE_CODE_PROMPTS.md`, from the Claude Design handoff) · PROMPT_LOG #4 |
+| 2 | Step 7 code review (AI reviewer, findings listed before any fix) | On the request form, clicking "Try again" after a failed load listed every product twice in the dropdown. A 404 (unknown request id) also offered "Try again", which can never succeed | `fillProductOptions()` appended options without clearing the old ones; every error was treated as retryable | Reset the `<select>` before filling it; show a 404 without a retry button (`public/js/request-form.js`) | Claude Code Step 7 · PROMPT_LOG #5 |
+| 3 | Step 7 code review: implementation compared with BUSINESS_CASE.md | "Report usage" on S7 saved a usage request but left the removal open, so the removal had to be explained a second time | The request form had no link to the removal it came from | `removalId` is passed from S7 to the form; `POST /api/requests` saves the request and the explanation in one transaction (409 if already explained, 400 if unknown removal or wrong type). 3 new API tests | Claude Code Step 7 · PROMPT_LOG #5 |
+| 4 | Screenshot inspection (Claude Design phase) | The collapsed sidebar cut off the expand button and showed a scrollbar | Fixed width without centring, plus overflow scrolling | Two follow-up prompts: fix the layout, then hide the scrollbar | Claude Design follow-ups after PROMPT_LOG #2 |
 
-Example from the design phase: the collapsed sidebar was cut off and showed a scrollbar. The cause was a fixed width without centring, plus overflow scrolling. It was found by inspecting a screenshot and fixed with a targeted follow-up prompt.
+**Check that the test for defect 1 really protects the rule** (done on 2026-12-02, good for the video): put the naive rule back in `src/rules.js`, run `npm test`, and the 1.15 boundary test fails (50 pass, 1 fail). Then undo the change and all tests pass again.
+
+**Critical review of that test:** it uses 27.6 units, which can't happen with whole units, so on its own it doesn't show the problem is real. The integer case (115 of 100) does show it. The seed data has no product with recommended 100, 180 or 200, which is why the bug never appeared in the UI.
